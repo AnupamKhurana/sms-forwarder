@@ -170,6 +170,43 @@ public class SmsForwarder {
     }
 
     /**
+     * Splits an SMS body using SmsManager.divideMessage, falling back to manual
+     * chunking on Android 17+ where divideMessage can throw SecurityException: getGroupIdLevel1.
+     */
+    private static ArrayList<String> divideMessageSafely(SmsManager smsManager, String messageText) {
+        try {
+            return smsManager.divideMessage(messageText);
+        } catch (SecurityException se) {
+            Log.w(TAG, "SmsManager.divideMessage threw SecurityException, using manual SMS split", se);
+            return splitSmsManually(messageText);
+        }
+    }
+
+    private static ArrayList<String> splitSmsManually(String text) {
+        ArrayList<String> parts = new ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            return parts;
+        }
+        boolean isAscii = true;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) > 0x7F) {
+                isAscii = false;
+                break;
+            }
+        }
+        int singleLimit = isAscii ? 160 : 70;
+        int multiLimit = isAscii ? 153 : 67;
+        if (text.length() <= singleLimit) {
+            parts.add(text);
+            return parts;
+        }
+        for (int i = 0; i < text.length(); i += multiLimit) {
+            parts.add(text.substring(i, Math.min(text.length(), i + multiLimit)));
+        }
+        return parts;
+    }
+
+    /**
      * Sends an SMS directly in background using telephony SmsManager.
      */
     public static boolean sendViaSmsManager(Context context, String targetNumber, String messageText) {
@@ -190,7 +227,7 @@ public class SmsForwarder {
                 return false;
             }
 
-            ArrayList<String> parts = smsManager.divideMessage(messageText);
+            ArrayList<String> parts = divideMessageSafely(smsManager, messageText);
             if (parts == null || parts.isEmpty()) {
                 smsManager.sendTextMessage(targetNumber, null, messageText, null, null);
                 Log.i(TAG, "Successfully sent SMS to " + targetNumber + " via SmsManager (1 part)");
