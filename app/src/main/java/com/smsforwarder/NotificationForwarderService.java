@@ -9,12 +9,7 @@ import android.util.Log;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Core notification listener service.
@@ -40,12 +35,7 @@ public class NotificationForwarderService extends NotificationListenerService {
             "com.android.shell"                  // Shell / ADB Testing
     ));
 
-    // Deduplication cache: key -> timestamp (ms)
-    private static final Map<String, Long> RECENT_MESSAGES = new ConcurrentHashMap<>();
-    private static final long DEDUP_WINDOW_MS = 15000; // 15 seconds
-
     private ConfigManager config;
-    private final ExecutorService executor = Executors.newCachedThreadPool();
 
     @Override
     public void onCreate() {
@@ -104,35 +94,10 @@ public class NotificationForwarderService extends NotificationListenerService {
             return;
         }
 
-        // 5. Deduplicate identical messages received within DEDUP_WINDOW_MS
-        String dedupKey = packageName + "||" + sender + "||" + body;
-        long now = System.currentTimeMillis();
-        Long lastSeen = RECENT_MESSAGES.get(dedupKey);
-        if (lastSeen != null && (now - lastSeen) < DEDUP_WINDOW_MS) {
-            Log.d(TAG, "Ignoring duplicate notification update within window: " + dedupKey);
-            return;
-        }
-        RECENT_MESSAGES.put(dedupKey, now);
-        cleanOldCacheEntries(now);
-
-        // 6. Evaluate filters
+        // 5. Evaluate filters, deduplicate, and dispatch asynchronously
         String appLabel = getAppFriendlyName(packageName);
         String senderWithSource = sender.isEmpty() ? appLabel : sender + " (" + appLabel + ")";
-
-        if (!matchesKeywordFilter(body)) {
-            Log.d(TAG, "Message from " + senderWithSource + " does not match keyword filter: " + body);
-            return;
-        }
-
-        if (!matchesSourceFilter(sender)) {
-            Log.d(TAG, "Message sender " + sender + " rejected by source whitelist/blacklist");
-            return;
-        }
-
-        Log.i(TAG, "Forwarding message from " + senderWithSource + ": " + body);
-
-        // 7. Dispatch asynchronously to active destinations
-        executor.execute(() -> dispatchForwarding(senderWithSource, body));
+        MessageForwardingManager.processAndForward(this, sender, senderWithSource, body);
     }
 
     private String extractSender(Bundle extras, String packageName) {
@@ -186,101 +151,5 @@ public class NotificationForwarderService extends NotificationListenerService {
         if (packageName.contains("whatsapp")) return "WhatsApp";
         if (packageName.contains("messaging") || packageName.contains("mms")) return "Messages";
         return packageName;
-    }
-
-    private boolean matchesKeywordFilter(String body) {
-        List<String> keywords = config.getKeywords();
-        if (keywords.isEmpty()) return true; // No filter configured -> forward all
-
-        String lowerBody = body.toLowerCase();
-        for (String kw : keywords) {
-            if (lowerBody.contains(kw.toLowerCase())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean matchesSourceFilter(String sender) {
-        // Check negative blacklist
-        List<String> blacklist = config.getNegativeSourceNumbers();
-        for (String black : blacklist) {
-            if (!black.isEmpty() && sender.toLowerCase().contains(black.toLowerCase())) {
-                return false;
-            }
-        }
-
-        // Check whitelist
-        List<String> whitelist = config.getSourceNumbers();
-        if (whitelist.isEmpty()) return true;
-
-        for (String white : whitelist) {
-            if (!white.isEmpty() && sender.toLowerCase().contains(white.toLowerCase())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void dispatchForwarding(String sender, String body) {
-        ForwardLog log = new ForwardLog(this);
-        boolean anyAttempted = false;
-
-        // Forward to SMS / Messaging App
-        if (config.isSmsDestinationEnabled()) {
-            anyAttempted = true;
-            boolean success = SmsForwarder.forwardSms(this, config, sender, body);
-            String channel = SmsForwarder.isDirectSmsAvailable(this, config) ? "SMS (Direct)" : "SMS (Messaging App)";
-            log.addEntry(sender, body, success, channel);
-        }
-
-        // Forward to Instant Push (ntfy)
-        if (config.isNtfyDestinationEnabled()) {
-            anyAttempted = true;
-            String server = config.getNtfyServer();
-            String topic = config.getNtfyTopic();
-            boolean success = NetworkForwarder.sendNtfySync(server, topic, sender, body);
-            log.addEntry(sender, body, success, "Instant Push");
-        }
-
-        // Forward to Telegram
-        if (config.isTelegramDestinationEnabled()) {
-            anyAttempted = true;
-            String token = config.getTelegramBotToken();
-            String chatId = config.getTelegramChatId();
-            boolean success = NetworkForwarder.sendTelegramSync(token, chatId, sender, body);
-            log.addEntry(sender, body, success, "Telegram");
-        }
-
-        // Forward to Webhook
-        if (config.isWebhookDestinationEnabled()) {
-            anyAttempted = true;
-            String webhookUrl = config.getWebhookUrl();
-            boolean success = NetworkForwarder.sendWebhookSync(webhookUrl, sender, body);
-            log.addEntry(sender, body, success, "Webhook");
-        }
-
-        // Forward to Email
-        if (config.isEmailDestinationEnabled()) {
-            anyAttempted = true;
-            boolean success = SmtpForwarder.sendEmailSync(
-                    config.getSmtpHost(),
-                    config.getSmtpPort(),
-                    config.getEmailUsername(),
-                    config.getEmailPassword(),
-                    config.getEmailRecipient(),
-                    sender,
-                    body
-            );
-            log.addEntry(sender, body, success, "Email");
-        }
-
-        if (!anyAttempted) {
-            log.addEntry(sender, body, false, "Unconfigured");
-        }
-    }
-
-    private void cleanOldCacheEntries(long now) {
-        RECENT_MESSAGES.entrySet().removeIf(entry -> (now - entry.getValue()) > (DEDUP_WINDOW_MS * 2));
     }
 }

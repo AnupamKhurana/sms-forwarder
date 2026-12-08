@@ -121,7 +121,7 @@ public class ConfigManager {
     }
 
     public String getForwardMode() {
-        return prefs.getString(KEY_FORWARD_MODE, MODE_ALL);
+        return prefs.getString(KEY_FORWARD_MODE, MODE_SMS);
     }
 
     public void setForwardMode(String mode) {

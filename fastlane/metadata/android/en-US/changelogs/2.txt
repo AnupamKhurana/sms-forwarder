@@ -1,0 +1,4 @@
+- Android 15-17 compatibility: added direct SMS/OTP reception (SmsReceiver) to bypass Notification Access OTP redaction, plus safer background service restarts.
+- Clean Minimalist light UI with simpler, non-technical labels and focused destination cards.
+- Multi-number SMS forwarding: separate multiple phone numbers with commas.
+- Multi-SIM SmsManager resolution and clearer delivery failure diagnostics.

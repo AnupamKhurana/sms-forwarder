@@ -39,7 +39,8 @@ public class RestartReceiver extends BroadcastReceiver {
             Intent serviceIntent = new Intent(context, ForwarderService.class);
             ContextCompat.startForegroundService(context, serviceIntent);
         } catch (Exception e) {
-            Log.e(TAG, "Failed to restart service", e);
+            Log.e(TAG, "Failed to restart service from background, ensuring watchdog is scheduled", e);
+            ServiceWatchdog.enqueue(context.getApplicationContext());
         }
     }
 }

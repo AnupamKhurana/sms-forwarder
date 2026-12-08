@@ -31,22 +31,26 @@ public class BootReceiver extends BroadcastReceiver {
 
             ConfigManager config = new ConfigManager(context);
             if (config.isEnabled()) {
-                Log.i(TAG, "Device booted, scheduling ForwarderService start in " + BOOT_DELAY_MS + "ms");
-
-                // Use a handler with delay to let the system settle before starting
                 final Context appContext = context.getApplicationContext();
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    try {
-                        Log.i(TAG, "Starting ForwarderService after boot delay");
-                        Intent serviceIntent = new Intent(appContext, ForwarderService.class);
-                        ContextCompat.startForegroundService(appContext, serviceIntent);
+                // Always schedule WorkManager watchdog on boot (safe on Android 15+/17+)
+                ServiceWatchdog.enqueue(appContext);
 
-                        // Also ensure watchdog is enqueued
-                        ServiceWatchdog.enqueue(appContext);
-                    } catch (Exception e) {
-                        Log.e(TAG, "Failed to start service after boot", e);
-                    }
-                }, BOOT_DELAY_MS);
+                // Android 15+ (API 35+) restricts starting specialUse FGS from BOOT_COMPLETED;
+                // attempt only on older versions or if battery-exempted, catching OS restrictions.
+                if (android.os.Build.VERSION.SDK_INT < 35) {
+                    Log.i(TAG, "Device booted, scheduling ForwarderService start in " + BOOT_DELAY_MS + "ms");
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        try {
+                            Log.i(TAG, "Starting ForwarderService after boot delay");
+                            Intent serviceIntent = new Intent(appContext, ForwarderService.class);
+                            ContextCompat.startForegroundService(appContext, serviceIntent);
+                        } catch (Exception e) {
+                            Log.e(TAG, "Failed to start service after boot", e);
+                        }
+                    }, BOOT_DELAY_MS);
+                } else {
+                    Log.i(TAG, "Device booted on Android 15+; watchdog enqueued (NotificationListenerService & SmsReceiver remain active)");
+                }
             } else {
                 Log.d(TAG, "Device booted, but forwarding is disabled");
             }

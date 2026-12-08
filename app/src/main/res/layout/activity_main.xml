@@ -10,7 +10,8 @@
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/surface">
+        android:background="@color/background"
+        app:elevation="0dp">
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
@@ -37,7 +38,11 @@
                 android:id="@+id/screen_home"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:padding="16dp">
+                android:clipToPadding="false"
+                android:paddingStart="16dp"
+                android:paddingTop="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="28dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -48,11 +53,12 @@
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
+                        android:layout_marginBottom="18dp"
                         app:cardBackgroundColor="@color/surface"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="2dp"
-                        app:strokeWidth="0dp">
+                        app:cardCornerRadius="18dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/surface_variant"
+                        app:strokeWidth="1dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -67,22 +73,36 @@
                                 android:layout_height="12dp"
                                 android:background="@drawable/dot_red" />
 
-                            <TextView
-                                android:id="@+id/tv_status"
+                            <LinearLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:layout_marginStart="12dp"
-                                android:text="Inactive"
-                                android:textColor="@color/on_surface"
-                                android:textSize="15sp" />
+                                android:layout_marginStart="14dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Message Forwarding"
+                                    android:textColor="@color/on_surface_dim"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tv_status"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Forwarding is Off"
+                                    android:textColor="@color/on_surface"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
 
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switch_enabled"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 app:thumbTint="@color/primary"
-                                app:trackTint="@color/on_surface_dim" />
+                                app:trackTint="@color/surface_variant" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
@@ -91,12 +111,12 @@
                         android:id="@+id/setup_guidance_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
+                        android:layout_marginBottom="18dp"
                         android:visibility="gone"
-                        app:cardBackgroundColor="#2D2510"
+                        app:cardBackgroundColor="#FFFBEB"
                         app:cardCornerRadius="16dp"
-                        app:cardElevation="2dp"
-                        app:strokeColor="#FFA726"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#F59E0B"
                         app:strokeWidth="1dp"
                         android:clickable="true"
                         android:focusable="true"
@@ -111,8 +131,8 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Setup Required"
-                                android:textColor="#FFA726"
+                                android:text="Quick Setup"
+                                android:textColor="#B45309"
                                 android:textSize="13sp"
                                 android:textStyle="bold"
                                 android:layout_marginBottom="6dp" />
@@ -121,20 +141,33 @@
                                 android:id="@+id/tv_guidance_message"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:textColor="#E8E8F0"
+                                android:textColor="#78350F"
                                 android:textSize="13sp"
                                 android:lineSpacingExtra="3dp" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Section: Where to Send -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginBottom="8dp"
+                        android:text="WHERE TO SEND"
+                        android:textColor="@color/on_surface_dim"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.08" />
 
                     <!-- Configuration Summary Card -->
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:cardBackgroundColor="@color/surface"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="2dp"
-                        app:strokeWidth="0dp">
+                        app:cardCornerRadius="18dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/surface_variant"
+                        app:strokeWidth="1dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -170,7 +203,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Forwarding Destination"
+                                        android:text="Send Messages To"
                                         android:textColor="@color/on_surface_dim"
                                         android:textSize="12sp" />
 
@@ -237,7 +270,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="SMS (Messaging App) Settings"
+                                        android:text="Text Message (SMS)"
                                         android:textColor="@color/on_surface_dim"
                                         android:textSize="12sp" />
 
@@ -296,7 +329,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Instant Push (ntfy) Settings"
+                                        android:text="Instant Push Alert"
                                         android:textColor="@color/on_surface_dim"
                                         android:textSize="12sp" />
 
@@ -354,7 +387,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Telegram Bot Settings"
+                                        android:text="Telegram"
                                         android:textColor="@color/on_surface_dim"
                                         android:textSize="12sp" />
 
@@ -413,7 +446,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Webhook / Discord URL"
+                                        android:text="Discord / Slack / Webhook"
                                         android:textColor="@color/on_surface_dim"
                                         android:textSize="12sp" />
 
@@ -472,7 +505,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Email (SMTP) Settings"
+                                        android:text="Email"
                                         android:textColor="@color/on_surface_dim"
                                         android:textSize="12sp" />
 
@@ -513,20 +546,43 @@
                                     android:id="@+id/btn_test_forwarding"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="🧪 Test Active Destination"
+                                    android:text="✨ Send a Test Message"
                                     android:textColor="@color/primary"
                                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                                     app:strokeColor="@color/primary"
                                     app:cornerRadius="8dp" />
                             </LinearLayout>
 
-                            <!-- Divider -->
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="1dp"
-                                android:layout_marginStart="16dp"
-                                android:layout_marginEnd="16dp"
-                                android:background="@color/surface_variant" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Section: Message Filters -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginTop="18dp"
+                        android:layout_marginBottom="8dp"
+                        android:text="MESSAGE FILTERS"
+                        android:textColor="@color/on_surface_dim"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.08" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:cardBackgroundColor="@color/surface"
+                        app:cardCornerRadius="18dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/surface_variant"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="4dp">
 
                             <!-- Row: Keywords -->
                             <LinearLayout
@@ -730,7 +786,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="Monitored Apps"
+                                        android:text="Apps to Watch"
                                         android:textColor="@color/on_surface_dim"
                                         android:textSize="12sp" />
 
@@ -789,7 +845,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Forwarding History"
+                                android:text="Recent Activity"
                                 android:textColor="@color/primary"
                                 android:textSize="14sp"
                                 android:textStyle="bold"
@@ -809,7 +865,7 @@
                             android:id="@+id/tv_empty_log"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="No forwarded messages yet"
+                            android:text="No forwarded messages yet.\nOnce turned on, your forwarded messages will show up here."
                             android:textColor="@color/on_surface_dim"
                             android:textSize="14sp"
                             android:gravity="center"
@@ -867,7 +923,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Automatically forward incoming notifications, SMS, RCS, and WhatsApp messages to Instant Push (ntfy.sh), Telegram bot, email inbox, or custom webhook based on your custom rules."
+                                android:text="Automatically forward incoming text messages, OTP codes, and app alerts to your other phone, Telegram, Email, or Discord — privately on your device."
                                 android:textColor="@color/on_surface_dim"
                                 android:textSize="14sp"
                                 android:lineSpacingExtra="4dp" />
@@ -937,7 +993,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="1. Choose your Forwarding Destination (Instant Push, Telegram Bot, Webhook/Discord, Email, or All).\n2. Configure your destination settings (Instant Push Topic, Bot Token, Webhook URL, or SMTP).\n3. (Optional) Set Keywords (e.g. 'OTP', 'Alert') or Sender Whitelist/Blacklist.\n4. Select Monitored Apps (Messages &amp; WhatsApp, or All Apps).\n5. Grant Notification Access when prompted.\n6. Tap 'Test Active Destination' to verify delivery.\n7. Turn the switch ON at the top of the Home screen.\n8. View forwarded messages in the Logs tab."
+                                android:text="1. Pick where you want messages sent (SMS, Instant Push, Telegram, Email, or Discord).\n2. Enter your destination details and tap 'Send a Test Message' to make sure it arrives.\n3. (Optional) Add keywords (like 'OTP' or 'bank') or specific senders to filter what gets forwarded.\n4. Turn the switch ON at the top of the Home screen.\n5. Check the History tab anytime to see forwarded messages."
                                 android:textColor="@color/on_surface_dim"
                                 android:textSize="14sp"
                                 android:lineSpacingExtra="6dp" />
@@ -980,7 +1036,7 @@
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="• Notification Access: Intercepts incoming notifications from messaging apps (Google Messages SMS/RCS, WhatsApp) to extract message text and sender info for forwarding. Zero sensitive SMS permissions required.\n\n• Internet: Used exclusively to transmit forwarded messages directly to your configured Instant Push (ntfy.sh) topic, Telegram Bot, custom Webhook, or Email SMTP server.\n\n• Foreground Service &amp; Notifications: Keeps the background listener active and displays a status notification so you always know message monitoring is running."
+                                android:text="• SMS Access: Reads incoming text messages (including OTP codes) and optionally sends forwarded SMS messages in the background.\n\n• Notification Access: Detects alerts from messaging apps like WhatsApp and Google Messages.\n\n• Internet: Sends forwarded messages directly to the destination you chose.\n\n• Notifications &amp; Background Running: Shows a small status notification so Android keeps message forwarding active."
                                 android:textColor="@color/on_surface_dim"
                                 android:textSize="14sp"
                                 android:lineSpacingExtra="4dp" />
@@ -992,9 +1048,10 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:cardBackgroundColor="@color/surface"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="2dp"
-                        app:strokeWidth="0dp">
+                        app:cardCornerRadius="18dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/surface_variant"
+                        app:strokeWidth="1dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"

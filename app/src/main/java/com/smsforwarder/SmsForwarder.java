@@ -12,12 +12,16 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.telephony.SmsManager;
+import android.telephony.SubscriptionManager;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,6 +42,22 @@ public class SmsForwarder {
     }
 
     /**
+     * Structured result of an SMS forwarding attempt so callers can log the actual
+     * delivery channel and failure reason accurately.
+     */
+    public static final class ForwardResult {
+        public final boolean success;
+        public final String channel;
+        public final String errorDetail;
+
+        public ForwardResult(boolean success, String channel, String errorDetail) {
+            this.success = success;
+            this.channel = channel;
+            this.errorDetail = errorDetail;
+        }
+    }
+
+    /**
      * Checks if direct background SMS sending is permitted and configured.
      */
     public static boolean isDirectSmsAvailable(Context context, ConfigManager config) {
@@ -53,81 +73,156 @@ public class SmsForwarder {
      * Call from a background thread.
      */
     public static boolean forwardSms(Context context, ConfigManager config, String sender, String messageBody) {
-        String targetNumber = config.getTargetNumber();
-        if (targetNumber == null || targetNumber.trim().isEmpty()) {
+        return forwardSmsWithResult(context, config, sender, messageBody).success;
+    }
+
+    /**
+     * Parses a comma-, semicolon-, or newline-separated list of target phone numbers.
+     */
+    public static List<String> parseTargetNumbers(String raw) {
+        Set<String> unique = new LinkedHashSet<>();
+        if (raw != null) {
+            for (String part : raw.split("[,;\\n]+")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    unique.add(trimmed);
+                }
+            }
+        }
+        return new ArrayList<>(unique);
+    }
+
+    /**
+     * Forwards an incoming notification message via SMS and returns the actual channel and status.
+     * Supports multiple comma-separated target numbers.
+     * Call from a background thread.
+     */
+    public static ForwardResult forwardSmsWithResult(Context context, ConfigManager config, String sender, String messageBody) {
+        List<String> targets = parseTargetNumbers(config.getTargetNumber());
+        if (targets.isEmpty()) {
             Log.e(TAG, "Target phone number is empty");
-            return false;
+            return new ForwardResult(false, "SMS (Direct)", "Target phone number is empty");
         }
 
-        String target = targetNumber.trim();
         String formattedMessage = "📬 SMS from " + sender + ":\n" + messageBody;
         String method = config.getSmsMethod();
+        boolean hasSendPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS)
+                == PackageManager.PERMISSION_GRANTED;
 
-        if (ConfigManager.METHOD_DIRECT.equals(method)) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                Log.w(TAG, "SEND_SMS permission not granted for direct SMS forwarding");
-                prepareMessagingAppNotification(context, target, formattedMessage, sender,
-                        "SEND_SMS permission missing. Tap to send via Messaging App.");
-                return false;
-            }
-            return sendViaSmsManager(context, target, formattedMessage);
-        } else if (ConfigManager.METHOD_APP.equals(method)) {
-            prepareMessagingAppNotification(context, target, formattedMessage, sender, null);
-            return true;
-        } else {
-            // METHOD_AUTO: try direct SMS if permission is granted, otherwise fallback to Messaging App
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS)
-                    == PackageManager.PERMISSION_GRANTED) {
-                boolean sent = sendViaSmsManager(context, target, formattedMessage);
-                if (sent) {
-                    return true;
-                }
-                Log.w(TAG, "Direct SMS failed, falling back to messaging app notification");
-            }
-            prepareMessagingAppNotification(context, target, formattedMessage, sender, null);
-            return true;
+        if (ConfigManager.METHOD_APP.equals(method) || (!ConfigManager.METHOD_DIRECT.equals(method) && !hasSendPerm)) {
+            String joinedTargets = String.join(", ", targets);
+            prepareMessagingAppNotification(context, joinedTargets, formattedMessage, sender, null);
+            return new ForwardResult(true, "SMS (Messaging App)", null);
         }
+
+        if (!hasSendPerm) {
+            Log.w(TAG, "SEND_SMS permission not granted for direct SMS forwarding");
+            prepareMessagingAppNotification(context, String.join(", ", targets), formattedMessage, sender,
+                    "SEND_SMS permission missing. Tap to send via Messaging App.");
+            return new ForwardResult(false, "SMS (Direct)", "SEND_SMS permission missing");
+        }
+
+        int sentCount = 0;
+        List<String> failedTargets = new ArrayList<>();
+        StringBuilder lastError = new StringBuilder();
+
+        for (String target : targets) {
+            StringBuilder errorOut = new StringBuilder();
+            if (sendViaSmsManager(context, target, formattedMessage, errorOut)) {
+                sentCount++;
+            } else {
+                failedTargets.add(target);
+                if (errorOut.length() > 0) {
+                    if (lastError.length() > 0) lastError.append("; ");
+                    lastError.append(target).append(": ").append(errorOut);
+                }
+            }
+        }
+
+        if (failedTargets.isEmpty()) {
+            return new ForwardResult(true, "SMS (Direct)", null);
+        }
+
+        String reason = lastError.length() > 0 ? lastError.toString() : "Unknown SmsManager error";
+        String channel = ConfigManager.METHOD_DIRECT.equals(method) ? "SMS (Direct)" : "SMS (Fallback Notification)";
+        Log.w(TAG, "Direct SMS failed for " + failedTargets + " (" + reason + ")");
+        prepareMessagingAppNotification(context, String.join(", ", failedTargets), formattedMessage, sender,
+                "Direct SMS failed (" + reason + "). Tap to send via Messaging App.");
+        return new ForwardResult(sentCount > 0, channel, reason);
+    }
+
+    /**
+     * Resolves the SmsManager bound to the active default SMS subscription on API 31+
+     * so multi-SIM devices do not fail with an unbound subscription ID.
+     */
+    private static SmsManager resolveSmsManager(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            SmsManager baseManager = context.getSystemService(SmsManager.class);
+            if (baseManager != null) {
+                int defaultSmsSubId = SmsManager.getDefaultSmsSubscriptionId();
+                if (defaultSmsSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                    return baseManager.createForSubscriptionId(defaultSmsSubId);
+                }
+                return baseManager;
+            }
+        }
+        return SmsManager.getDefault();
     }
 
     /**
      * Sends an SMS directly in background using telephony SmsManager.
      */
     public static boolean sendViaSmsManager(Context context, String targetNumber, String messageText) {
-        try {
-            SmsManager smsManager;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                smsManager = context.getSystemService(SmsManager.class);
-            } else {
-                smsManager = SmsManager.getDefault();
-            }
+        return sendViaSmsManager(context, targetNumber, messageText, null);
+    }
 
+    /**
+     * Sends an SMS directly in background using telephony SmsManager, capturing any failure reason.
+     */
+    public static boolean sendViaSmsManager(Context context, String targetNumber, String messageText,
+                                            StringBuilder errorOut) {
+        try {
+            SmsManager smsManager = resolveSmsManager(context);
             if (smsManager == null) {
-                Log.e(TAG, "SmsManager is null on this device");
+                String msg = "SmsManager is null on this device";
+                Log.e(TAG, msg);
+                if (errorOut != null) errorOut.append(msg);
                 return false;
             }
 
             ArrayList<String> parts = smsManager.divideMessage(messageText);
-            if (parts.size() > 1) {
-                smsManager.sendMultipartTextMessage(targetNumber, null, parts, null, null);
-            } else {
+            if (parts == null || parts.isEmpty()) {
                 smsManager.sendTextMessage(targetNumber, null, messageText, null, null);
+                Log.i(TAG, "Successfully sent SMS to " + targetNumber + " via SmsManager (1 part)");
+            } else if (parts.size() > 1) {
+                smsManager.sendMultipartTextMessage(targetNumber, null, parts, null, null);
+                Log.i(TAG, "Successfully sent SMS to " + targetNumber + " via SmsManager (" + parts.size() + " parts)");
+            } else {
+                smsManager.sendTextMessage(targetNumber, null, parts.get(0), null, null);
+                Log.i(TAG, "Successfully sent SMS to " + targetNumber + " via SmsManager (1 part)");
             }
-
-            Log.i(TAG, "Successfully sent SMS to " + targetNumber + " via SmsManager (" + parts.size() + " part(s))");
             return true;
         } catch (Exception e) {
             Log.e(TAG, "Failed to send SMS via SmsManager to " + targetNumber, e);
+            if (errorOut != null) {
+                String detail = e.getMessage();
+                errorOut.append(e.getClass().getSimpleName());
+                if (detail != null && !detail.isEmpty()) {
+                    errorOut.append(": ").append(detail);
+                }
+            }
             return false;
         }
     }
 
     /**
-     * Creates an Intent to pre-fill the default messaging app.
+     * Creates an Intent to pre-fill the default messaging app (supports multiple comma-separated numbers).
      */
     public static Intent createMessagingAppIntent(String targetNumber, String messageText) {
+        List<String> targets = parseTargetNumbers(targetNumber);
+        String smstoUri = targets.isEmpty() ? "" : String.join(";", targets);
         Intent intent = new Intent(Intent.ACTION_SENDTO);
-        intent.setData(Uri.parse("smsto:" + Uri.encode(targetNumber)));
+        intent.setData(Uri.parse("smsto:" + smstoUri));
         intent.putExtra("sms_body", messageText);
         intent.putExtra(Intent.EXTRA_TEXT, messageText);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -180,24 +275,36 @@ public class SmsForwarder {
      */
     public static void testSms(Context context, ConfigManager config, SmsCallback callback) {
         EXECUTOR.execute(() -> {
-            String target = config.getTargetNumber();
-            if (target == null || target.trim().isEmpty()) {
+            List<String> targets = parseTargetNumbers(config.getTargetNumber());
+            if (targets.isEmpty()) {
                 deliverResult(callback, false, "Target phone number is empty. Please enter a number.");
                 return;
             }
 
-            String testMessage = "📬 Test message from SMS Forwarder: Forwarding to " + target + " is active!";
+            String joined = String.join(", ", targets);
+            String testMessage = "📬 Test message from SMS Forwarder: Forwarding to " + joined + " is active!";
             boolean directAvailable = isDirectSmsAvailable(context, config);
 
             if (directAvailable) {
-                boolean sent = sendViaSmsManager(context, target.trim(), testMessage);
-                if (sent) {
-                    deliverResult(callback, true, "Test SMS sent directly to " + target + " via SmsManager!");
+                int sentCount = 0;
+                StringBuilder errors = new StringBuilder();
+                for (String target : targets) {
+                    StringBuilder errorOut = new StringBuilder();
+                    if (sendViaSmsManager(context, target, testMessage, errorOut)) {
+                        sentCount++;
+                    } else if (errorOut.length() > 0) {
+                        if (errors.length() > 0) errors.append("; ");
+                        errors.append(target).append(": ").append(errorOut);
+                    }
+                }
+                if (sentCount == targets.size()) {
+                    deliverResult(callback, true, "Test SMS sent directly to " + joined + "!");
                 } else {
-                    deliverResult(callback, false, "Failed to send SMS directly. Check SIM card or permission.");
+                    String reason = errors.length() > 0 ? errors.toString() : "Check SIM card or permission.";
+                    deliverResult(callback, false, "Sent " + sentCount + "/" + targets.size() + " test SMS. Failed: " + reason);
                 }
             } else {
-                prepareMessagingAppNotification(context, target.trim(), testMessage, "SMS Forwarder Test", null);
+                prepareMessagingAppNotification(context, joined, testMessage, "SMS Forwarder Test", null);
                 deliverResult(callback, true, "Messaging App notification generated! Tap notification to send.");
             }
         });

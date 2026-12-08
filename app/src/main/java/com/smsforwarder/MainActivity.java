@@ -2,6 +2,7 @@ package com.smsforwarder;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.AppOpsManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -184,7 +185,7 @@ public class MainActivity extends AppCompatActivity {
                 showScreen(screenHome, "SMS Forwarder");
                 return true;
             } else if (itemId == R.id.nav_logs) {
-                showScreen(screenLogs, "Forwarding Logs");
+                showScreen(screenLogs, "Message History");
                 refreshLog();
                 return true;
             } else if (itemId == R.id.nav_about) {
@@ -334,12 +335,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void showForwardModeDialog() {
         String[] modes = {
-                "💬 SMS (Messaging App / Phone Number)",
-                "🔔 Instant Push (ntfy.sh — Zero setup, recommended)",
-                "✈️ Telegram Bot",
-                "🔗 Webhook / Discord",
-                "📧 Email (SMTP)",
-                "🌐 All Configured Channels"
+                "💬 Text Message (SMS)",
+                "🔔 Instant Push Alert (Easy setup)",
+                "✈️ Telegram",
+                "🔗 Discord / Slack / Webhook",
+                "📧 Email",
+                "🌐 All Set Up Channels"
         };
 
         String currentMode = config.getForwardMode();
@@ -353,7 +354,7 @@ public class MainActivity extends AppCompatActivity {
         else selectedIndex = 0;
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Select Forwarding Destination")
+                .setTitle("Where should messages be sent?")
                 .setSingleChoiceItems(modes, selectedIndex, (dialog, which) -> {
                     String newMode;
                     switch (which) {
@@ -376,12 +377,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void showMonitoredAppsDialog() {
         String[] options = {
-                "Messages & WhatsApp (Default, recommended)",
-                "All Installed Apps (Forward notifications across all apps)"
+                "Messages & WhatsApp (Recommended)",
+                "All Apps (Every notification on this phone)"
         };
         int selected = config.isMonitorAllApps() ? 1 : 0;
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Monitored Apps")
+                .setTitle("Which apps should we watch?")
                 .setSingleChoiceItems(options, selected, (dialog, which) -> {
                     config.setMonitorAllApps(which == 1);
                     refreshSummary();
@@ -398,7 +399,7 @@ public class MainActivity extends AppCompatActivity {
         layout.setPadding(padding, padding / 2, padding, 0);
 
         TextView tvHelp = new TextView(this);
-        tvHelp.setText("Forward incoming messages to a recipient phone number via SMS or your phone's default Messaging App.\n\n• Automatic (Recommended): Sends directly via background SMS if SEND_SMS permission is granted; otherwise prepares a draft in your Messaging App.\n• Direct Background SMS: Uses telephony SmsManager directly (requires SMS permission).\n• Via Messaging App: Prepares an outgoing SMS in Google Messages / Samsung Messages with a notification prompt.");
+        tvHelp.setText("Forward incoming messages to one or more phone numbers (separate multiple numbers with commas).\n\n• Automatic (Recommended): Sends in the background if SMS permission is allowed, or opens a draft in your Messaging app.\n• Always Send Automatically: Sends texts directly in the background.\n• Open in Messaging App: Creates a ready-to-send draft when tapped.");
         tvHelp.setTextColor(getResources().getColor(R.color.on_surface_dim, getTheme()));
         tvHelp.setTextSize(13f);
         tvHelp.setPadding(0, 0, 0, padding / 2);
@@ -406,9 +407,9 @@ public class MainActivity extends AppCompatActivity {
 
         TextInputLayout targetLayout = new TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle);
         targetLayout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
-        targetLayout.setHint("Target Phone Number (e.g. +919876543210)");
+        targetLayout.setHint("Phone Number(s) (e.g. +919876543210, +919811122233)");
         TextInputEditText targetEdit = new TextInputEditText(targetLayout.getContext());
-        targetEdit.setInputType(InputType.TYPE_CLASS_PHONE);
+        targetEdit.setInputType(InputType.TYPE_CLASS_TEXT);
         targetEdit.setText(config.getTargetNumber());
         targetEdit.setTextColor(getResources().getColor(R.color.on_surface, getTheme()));
         targetLayout.addView(targetEdit);
@@ -424,9 +425,9 @@ public class MainActivity extends AppCompatActivity {
         layout.addView(tvMethodLabel);
 
         final String[] methodOptions = {
-                "⚡ Automatic (Direct SMS if permitted, else Messaging App)",
-                "📡 Direct Background SMS (requires SEND_SMS permission)",
-                "📱 Via Default Messaging App (Intent / Notification)"
+                "⚡ Automatic (Recommended)",
+                "📡 Always Send Automatically (Background)",
+                "📱 Open in Messaging App"
         };
         final String[] methodValues = {
                 ConfigManager.METHOD_AUTO,
@@ -459,7 +460,7 @@ public class MainActivity extends AppCompatActivity {
         MaterialButton btnPermission = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         boolean hasSmsPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
                 == PackageManager.PERMISSION_GRANTED;
-        btnPermission.setText(hasSmsPerm ? "✅ SMS Permission Granted" : "🔑 Request SEND_SMS Permission");
+        btnPermission.setText(hasSmsPerm ? "✅ SMS Permission Allowed" : "🔑 Allow SMS Permission");
         btnPermission.setOnClickListener(v -> {
             ActivityCompat.requestPermissions(MainActivity.this,
                     new String[]{Manifest.permission.SEND_SMS}, PERM_REQUEST_CODE + 1);
@@ -489,7 +490,7 @@ public class MainActivity extends AppCompatActivity {
         scrollView.addView(layout);
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("SMS Forwarding Setup")
+                .setTitle("Text Message (SMS) Setup")
                 .setView(scrollView)
                 .setPositiveButton("Save", (dialog, which) -> {
                     String target = targetEdit.getText() != null ? targetEdit.getText().toString().trim() : "";
@@ -867,26 +868,43 @@ public class MainActivity extends AppCompatActivity {
         // Forward Mode UI
         if (tvForwardMode != null) {
             if (ConfigManager.MODE_SMS.equals(mode)) {
-                tvForwardMode.setText("SMS (Messaging App)");
+                tvForwardMode.setText("Text Message (SMS)");
             } else if (ConfigManager.MODE_NTFY.equals(mode)) {
-                tvForwardMode.setText("Instant Push (ntfy)");
+                tvForwardMode.setText("Instant Push Alert");
             } else if (ConfigManager.MODE_TELEGRAM.equals(mode)) {
-                tvForwardMode.setText("Telegram Bot");
+                tvForwardMode.setText("Telegram");
             } else if (ConfigManager.MODE_WEBHOOK.equals(mode)) {
-                tvForwardMode.setText("Webhook / Discord");
+                tvForwardMode.setText("Discord / Slack / Webhook");
             } else if (ConfigManager.MODE_EMAIL.equals(mode)) {
-                tvForwardMode.setText("Email (SMTP)");
+                tvForwardMode.setText("Email");
             } else {
-                tvForwardMode.setText("All Configured Channels");
+                tvForwardMode.setText("All Set Up Channels");
             }
         }
 
-        // Toggle visibility of destination rows based on selected mode
-        boolean showSms = ConfigManager.MODE_SMS.equals(mode) || ConfigManager.MODE_ALL.equals(mode);
-        boolean showNtfy = ConfigManager.MODE_NTFY.equals(mode) || ConfigManager.MODE_ALL.equals(mode);
-        boolean showTelegram = ConfigManager.MODE_TELEGRAM.equals(mode) || ConfigManager.MODE_ALL.equals(mode);
-        boolean showWebhook = ConfigManager.MODE_WEBHOOK.equals(mode) || ConfigManager.MODE_ALL.equals(mode);
-        boolean showEmail = ConfigManager.MODE_EMAIL.equals(mode) || ConfigManager.MODE_ALL.equals(mode);
+        // Toggle visibility of destination rows based on selected mode (and keep already-configured ones visible)
+        boolean anyConfigured = !config.getTargetNumber().isEmpty()
+                || !config.getNtfyTopic().isEmpty()
+                || (!config.getTelegramBotToken().isEmpty() && !config.getTelegramChatId().isEmpty())
+                || !config.getWebhookUrl().isEmpty()
+                || !config.getEmailUsername().isEmpty();
+        boolean isAll = ConfigManager.MODE_ALL.equals(mode);
+
+        boolean showSms = ConfigManager.MODE_SMS.equals(mode)
+                || (isAll && (!anyConfigured || !config.getTargetNumber().isEmpty()))
+                || !config.getTargetNumber().isEmpty();
+        boolean showNtfy = ConfigManager.MODE_NTFY.equals(mode)
+                || (isAll && (!anyConfigured || !config.getNtfyTopic().isEmpty()))
+                || !config.getNtfyTopic().isEmpty();
+        boolean showTelegram = ConfigManager.MODE_TELEGRAM.equals(mode)
+                || (isAll && (!anyConfigured || (!config.getTelegramBotToken().isEmpty() && !config.getTelegramChatId().isEmpty())))
+                || (!config.getTelegramBotToken().isEmpty() && !config.getTelegramChatId().isEmpty());
+        boolean showWebhook = ConfigManager.MODE_WEBHOOK.equals(mode)
+                || (isAll && (!anyConfigured || !config.getWebhookUrl().isEmpty()))
+                || !config.getWebhookUrl().isEmpty();
+        boolean showEmail = ConfigManager.MODE_EMAIL.equals(mode)
+                || (isAll && (!anyConfigured || !config.getEmailUsername().isEmpty()))
+                || !config.getEmailUsername().isEmpty();
 
         if (rowSms != null) rowSms.setVisibility(showSms ? View.VISIBLE : View.GONE);
         if (divSms != null) divSms.setVisibility(showSms ? View.VISIBLE : View.GONE);
@@ -906,14 +924,17 @@ public class MainActivity extends AppCompatActivity {
 
         // SMS summary
         if (tvSmsSummary != null) {
-            String target = config.getTargetNumber();
-            if (!target.isEmpty()) {
+            List<String> targets = SmsForwarder.parseTargetNumbers(config.getTargetNumber());
+            if (!targets.isEmpty()) {
                 String method = config.getSmsMethod();
                 String methodDesc = ConfigManager.METHOD_DIRECT.equals(method) ? "Direct SMS" :
                         (ConfigManager.METHOD_APP.equals(method) ? "Messaging App" : "Auto");
-                tvSmsSummary.setText(target + " (" + methodDesc + ")");
+                String targetLabel = targets.size() == 1
+                        ? targets.get(0)
+                        : targets.get(0) + " (+" + (targets.size() - 1) + " more)";
+                tvSmsSummary.setText(targetLabel + " (" + methodDesc + ")");
             } else {
-                tvSmsSummary.setText("Not configured — tap to setup");
+                tvSmsSummary.setText("Tap to set up");
             }
         }
 
@@ -921,9 +942,9 @@ public class MainActivity extends AppCompatActivity {
         if (tvNtfySummary != null) {
             String topic = config.getNtfyTopic();
             if (!topic.isEmpty()) {
-                tvNtfySummary.setText("Topic: " + topic);
+                tvNtfySummary.setText("Channel: " + topic);
             } else {
-                tvNtfySummary.setText("Not configured — tap to setup");
+                tvNtfySummary.setText("Tap to set up");
             }
         }
 
@@ -932,9 +953,9 @@ public class MainActivity extends AppCompatActivity {
             String token = config.getTelegramBotToken();
             String chatId = config.getTelegramChatId();
             if (!token.isEmpty() && !chatId.isEmpty()) {
-                tvTelegramSummary.setText("Configured (Chat ID: " + chatId + ")");
+                tvTelegramSummary.setText("Connected (Chat " + chatId + ")");
             } else {
-                tvTelegramSummary.setText("Not configured — tap to setup");
+                tvTelegramSummary.setText("Tap to set up");
             }
         }
 
@@ -944,7 +965,7 @@ public class MainActivity extends AppCompatActivity {
             if (!webhook.isEmpty()) {
                 tvWebhookSummary.setText(webhook);
             } else {
-                tvWebhookSummary.setText("Not configured — tap to setup");
+                tvWebhookSummary.setText("Tap to set up");
             }
         }
 
@@ -954,9 +975,9 @@ public class MainActivity extends AppCompatActivity {
             String recipient = config.getEmailRecipient();
             if (!user.isEmpty()) {
                 String targetEmail = recipient.isEmpty() ? user : recipient;
-                tvEmailSummary.setText("Configured (" + targetEmail + ")");
+                tvEmailSummary.setText("Sending to " + targetEmail);
             } else {
-                tvEmailSummary.setText("Not configured — tap to setup");
+                tvEmailSummary.setText("Tap to set up");
             }
         }
 
@@ -979,10 +1000,10 @@ public class MainActivity extends AppCompatActivity {
         boolean enabled = config.isEnabled();
         switchEnabled.setChecked(enabled);
         if (enabled) {
-            tvStatus.setText("Active — monitoring messages");
+            tvStatus.setText("Forwarding is On");
             statusIndicator.setBackgroundResource(R.drawable.dot_green);
         } else {
-            tvStatus.setText("Inactive — forwarding paused");
+            tvStatus.setText("Forwarding is Off");
             statusIndicator.setBackgroundResource(R.drawable.dot_red);
         }
     }
@@ -1040,28 +1061,61 @@ public class MainActivity extends AppCompatActivity {
                 .contains(getPackageName());
     }
 
+    /**
+     * On Android 15+ (API 35+), NotificationListenerService apps are blocked from receiving
+     * OTP / sensitive notifications unless RECEIVE_SENSITIVE_NOTIFICATIONS is allowed
+     * (and for sideloaded APKs, "Allow restricted settings" in App Info).
+     */
+    private boolean isSensitiveNotificationsAllowed() {
+        if (Build.VERSION.SDK_INT < 35) {
+            return true;
+        }
+        try {
+            AppOpsManager appOps = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+            if (appOps == null) return true;
+            int mode = appOps.unsafeCheckOpNoThrow(
+                    "android:receive_sensitive_notifications",
+                    android.os.Process.myUid(),
+                    getPackageName()
+            );
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private void openAppInfoSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this,
+                    "Open Settings > Apps > SMS Forwarder > ⋮ > Allow restricted settings",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void requestBatteryOptimizationExemption() {
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
             try {
-                Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                intent.setData(Uri.parse("package:" + getPackageName()));
                 startActivity(intent);
             } catch (Exception e) {
                 try {
-                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
                     startActivity(intent);
-                } catch (Exception ignored) {
-                    Toast.makeText(this,
-                            "Please disable battery optimization for this app in Settings",
-                            Toast.LENGTH_LONG).show();
+                } catch (Exception e2) {
+                    openAppInfoSettings();
                 }
             }
         }
     }
 
     /**
-     * Checks notification access, battery optimization, service status, and shows guidance
+     * Checks notification access, SMS permissions, battery optimization, and shows guidance
      * banner if the user needs to take action for reliable operation.
      */
     private void checkAndShowSetupGuidance() {
@@ -1079,21 +1133,43 @@ public class MainActivity extends AppCompatActivity {
         List<String> issues = new ArrayList<>();
 
         // Check Notification Access
-        if (!isNotificationServiceEnabled()) {
-            issues.add("⚠️ Notification Access is required to detect incoming messages. Tap here to grant access in Settings.");
+        boolean notifEnabled = isNotificationServiceEnabled();
+        if (!notifEnabled) {
+            issues.add("🔔 Allow Notification Access so messages from WhatsApp and other apps can be detected. Tap here to open Settings.");
+        }
+
+        // Check RECEIVE_SMS permission (essential on Android 15+ where OS blocks OTP notifications)
+        boolean receiveSmsMissing = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS)
+                != PackageManager.PERMISSION_GRANTED;
+        if (receiveSmsMissing) {
+            issues.add("📩 Allow SMS access so text messages and OTP codes can be forwarded. Tap here to allow.");
+        }
+
+        // Check SEND_SMS permission when SMS forwarding is active in Direct or Auto mode
+        boolean smsPermMissing = config.isSmsDestinationEnabled()
+                && !ConfigManager.METHOD_APP.equals(config.getSmsMethod())
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
+                != PackageManager.PERMISSION_GRANTED;
+        if (smsPermMissing) {
+            issues.add("💬 Allow sending SMS so texts can be forwarded automatically in the background. Tap here to allow.");
         }
 
         // Check battery optimization
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
-            issues.add("⚠️ Battery optimization is ON — the system may kill background services. Tap here to fix.");
+        boolean batteryOptOn = pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName());
+        if (batteryOptOn) {
+            issues.add("🔋 Turn off battery saving for this app so forwarding keeps running in the background. Tap here to fix.");
         }
 
         // Samsung-specific tip
-        if (Build.MANUFACTURER.equalsIgnoreCase("samsung")) {
-            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                issues.add("📱 Samsung: Go to Settings > Battery > Background usage limits > Never sleeping apps and add this app.");
-            }
+        if (Build.MANUFACTURER.equalsIgnoreCase("samsung") && batteryOptOn) {
+            issues.add("📱 Samsung phones: Also add this app under Settings > Battery > Background usage limits > Never sleeping apps.");
+        }
+
+        // Check Android 15+ Sensitive Notification (OTP) Protection only if RECEIVE_SMS is not granted
+        boolean sensitiveBlocked = notifEnabled && !isSensitiveNotificationsAllowed();
+        if (sensitiveBlocked && receiveSmsMissing) {
+            issues.add("🔒 On newer Android versions, allow SMS access above so OTP codes are never blocked.");
         }
 
         if (issues.isEmpty()) {
@@ -1110,8 +1186,14 @@ public class MainActivity extends AppCompatActivity {
             setupGuidanceCard.setOnClickListener(v -> {
                 if (!isNotificationServiceEnabled()) {
                     requestNotificationAccess();
-                } else {
+                } else if (receiveSmsMissing) {
+                    requestSmsPermissions();
+                } else if (smsPermMissing) {
+                    requestSmsPermissions();
+                } else if (batteryOptOn) {
                     requestBatteryOptimizationExemption();
+                } else {
+                    openAppInfoSettings();
                 }
             });
         }
@@ -1205,23 +1287,35 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void requestSmsPermissions() {
+        List<String> needed = new ArrayList<>();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECEIVE_SMS);
+        }
+        if (config.isSmsDestinationEnabled()
+                && !ConfigManager.METHOD_APP.equals(config.getSmsMethod())
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.SEND_SMS);
+        }
+        if (!needed.isEmpty()) {
+            ActivityCompat.requestPermissions(this,
+                    needed.toArray(new String[0]), PERM_REQUEST_CODE + 1);
+        }
+    }
+
     private void requestPermissions() {
         requestNotificationAccess();
-
-        if (config.isSmsDestinationEnabled()
-                && !ConfigManager.METHOD_APP.equals(config.getSmsMethod())) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this,
-                        new String[]{Manifest.permission.SEND_SMS}, PERM_REQUEST_CODE + 1);
-            }
-        }
+        requestSmsPermissions();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        refreshSummary();
+        checkAndShowSetupGuidance();
     }
 
     /** Callback interface for edit dialog save. */

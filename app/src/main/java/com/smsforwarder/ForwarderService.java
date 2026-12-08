@@ -88,8 +88,10 @@ public class ForwarderService extends Service {
                 startForeground(NOTIFICATION_ID, notification);
             }
         } catch (Throwable t) {
-            Log.e(TAG, "Failed to start foreground", t);
-            startForeground(NOTIFICATION_ID, notification);
+            Log.e(TAG, "Failed to start foreground service; stopping self", t);
+            running = false;
+            stopSelf();
+            return START_NOT_STICKY;
         }
 
         // Start heartbeat
