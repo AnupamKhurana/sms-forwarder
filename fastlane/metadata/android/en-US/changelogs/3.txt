@@ -1,0 +1,4 @@
+- Confirmed SMS delivery tracking with auto-pause on failure or timeout, stopping Messages app from queuing 'Not sent' SMSes to retry later.
+- Pre-flight cellular readiness checks (airplane mode, SIM state, network registration) before sending SMS.
+- Three-layer Loop Guard (target-number match, forwarded markers, and echo hashes) to stop two-phone SMS loops.
+- Configurable per-minute and daily SMS segment caps, plus pure GSM-7 prefix to reduce SMS charges.
