@@ -46,6 +46,13 @@ public class ConfigManager {
     private static final String KEY_EMAIL_RECIPIENT = "email_recipient";
     private static final String KEY_DISCLOSURE_ACCEPTED = "privacy_disclosure_accepted";
     private static final String KEY_MONITOR_ALL_APPS = "monitor_all_apps";
+    private static final String KEY_LOOP_PROTECTION = "loop_protection_enabled";
+    private static final String KEY_SMS_PAUSE_ON_FAILURE = "sms_pause_on_failure";
+    private static final String KEY_SMS_MAX_PER_MIN = "sms_max_per_minute";
+    private static final String KEY_SMS_MAX_PER_DAY = "sms_max_per_day";
+
+    public static final int DEFAULT_SMS_MAX_PER_MIN = 5;
+    public static final int DEFAULT_SMS_MAX_PER_DAY = 20;
 
     private final SharedPreferences prefs;
 
@@ -234,6 +241,38 @@ public class ConfigManager {
 
     public void setSmsMethod(String method) {
         prefs.edit().putString(KEY_SMS_METHOD, method != null ? method : METHOD_AUTO).apply();
+    }
+
+    public boolean isLoopProtectionEnabled() {
+        return prefs.getBoolean(KEY_LOOP_PROTECTION, true);
+    }
+
+    public void setLoopProtectionEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_LOOP_PROTECTION, enabled).apply();
+    }
+
+    public boolean isSmsPauseOnFailure() {
+        return prefs.getBoolean(KEY_SMS_PAUSE_ON_FAILURE, true);
+    }
+
+    public void setSmsPauseOnFailure(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SMS_PAUSE_ON_FAILURE, enabled).apply();
+    }
+
+    public int getSmsMaxPerMinute() {
+        return prefs.getInt(KEY_SMS_MAX_PER_MIN, DEFAULT_SMS_MAX_PER_MIN);
+    }
+
+    public void setSmsMaxPerMinute(int max) {
+        prefs.edit().putInt(KEY_SMS_MAX_PER_MIN, Math.max(0, max)).apply();
+    }
+
+    public int getSmsMaxPerDay() {
+        return prefs.getInt(KEY_SMS_MAX_PER_DAY, DEFAULT_SMS_MAX_PER_DAY);
+    }
+
+    public void setSmsMaxPerDay(int max) {
+        prefs.edit().putInt(KEY_SMS_MAX_PER_DAY, Math.max(0, max)).apply();
     }
 
     public boolean isSmsDestinationEnabled() {

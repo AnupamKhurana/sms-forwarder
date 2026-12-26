@@ -73,9 +73,14 @@ public class MainActivity extends AppCompatActivity {
     private View divEmail;
     private MaterialButton btnTestForwarding;
 
-    // Setup guidance
+    // Setup guidance & SMS paused banner
     private View setupGuidanceCard;
     private TextView tvGuidanceMessage;
+    private View smsPausedCard;
+    private TextView tvSmsPausedReason;
+    private MaterialButton btnResumeSms;
+    private View rowSafetySettings;
+    private TextView tvSafetySummary;
 
     // Logs screen views
     private MaterialButton btnClearLog;
@@ -145,6 +150,11 @@ public class MainActivity extends AppCompatActivity {
         rowWebhook = findViewById(R.id.row_webhook);
         rowEmail = findViewById(R.id.row_email);
         rowMonitoredApps = findViewById(R.id.row_monitored_apps);
+        rowSafetySettings = findViewById(R.id.row_safety_settings);
+        tvSafetySummary = findViewById(R.id.tv_safety_summary);
+        smsPausedCard = findViewById(R.id.sms_paused_card);
+        tvSmsPausedReason = findViewById(R.id.tv_sms_paused_reason);
+        btnResumeSms = findViewById(R.id.btn_resume_sms);
         divSms = findViewById(R.id.div_sms);
         divNtfy = findViewById(R.id.div_ntfy);
         divTelegram = findViewById(R.id.div_telegram);
@@ -175,6 +185,15 @@ public class MainActivity extends AppCompatActivity {
 
         if (btnTestForwarding != null) {
             btnTestForwarding.setOnClickListener(v -> handleTestForwarding());
+        }
+
+        if (btnResumeSms != null) {
+            btnResumeSms.setOnClickListener(v -> {
+                SmsSafetyGuard.resumeSms(this);
+                SmsForwarder.cancelPausedNotification(this);
+                refreshSummary();
+                Toast.makeText(this, "Direct SMS forwarding resumed", Toast.LENGTH_SHORT).show();
+            });
         }
     }
 
@@ -305,6 +324,7 @@ public class MainActivity extends AppCompatActivity {
                         value -> {
                             config.setSourceNumbers(value);
                             refreshSummary();
+                            warnIfTargetSourceOverlap();
                         }));
 
         findViewById(R.id.row_negative_source_numbers).setOnClickListener(v ->
@@ -320,6 +340,10 @@ public class MainActivity extends AppCompatActivity {
 
         if (rowMonitoredApps != null) {
             rowMonitoredApps.setOnClickListener(v -> showMonitoredAppsDialog());
+        }
+
+        if (rowSafetySettings != null) {
+            rowSafetySettings.setOnClickListener(v -> showSafetySettingsDialog());
         }
 
         View btnReadPolicy = findViewById(R.id.btn_read_privacy_policy);
@@ -390,6 +414,113 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private void showSafetySettingsDialog() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (20 * getResources().getDisplayMetrics().density);
+        layout.setPadding(padding, padding / 2, padding, 0);
+
+        TextView tvHelp = new TextView(this);
+        tvHelp.setText("Prevent SMS loops between phones and stop Android from queuing failed SMSes that can cause unexpected carrier charges.");
+        tvHelp.setTextColor(getResources().getColor(R.color.on_surface_dim, getTheme()));
+        tvHelp.setTextSize(13f);
+        tvHelp.setPadding(0, 0, 0, padding / 2);
+        layout.addView(tvHelp);
+
+        SwitchCompat switchLoop = new SwitchCompat(this);
+        switchLoop.setText("Loop Protection (block target number & forwarded echoes)");
+        switchLoop.setTextColor(getResources().getColor(R.color.on_surface, getTheme()));
+        switchLoop.setChecked(config.isLoopProtectionEnabled());
+        switchLoop.setPadding(0, padding / 4, 0, padding / 4);
+        layout.addView(switchLoop);
+
+        SwitchCompat switchPause = new SwitchCompat(this);
+        switchPause.setText("Auto-Pause Direct SMS on Failure / Timeout");
+        switchPause.setTextColor(getResources().getColor(R.color.on_surface, getTheme()));
+        switchPause.setChecked(config.isSmsPauseOnFailure());
+        switchPause.setPadding(0, padding / 4, 0, padding / 2);
+        layout.addView(switchPause);
+
+        TextInputLayout perMinLayout = new TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle);
+        perMinLayout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
+        perMinLayout.setHint("Max Direct SMS per Minute (0 = unlimited)");
+        TextInputEditText perMinEdit = new TextInputEditText(perMinLayout.getContext());
+        perMinEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        perMinEdit.setText(String.valueOf(config.getSmsMaxPerMinute()));
+        perMinEdit.setTextColor(getResources().getColor(R.color.on_surface, getTheme()));
+        perMinLayout.addView(perMinEdit);
+        layout.addView(perMinLayout);
+
+        layout.addView(createSpacer(padding / 3));
+
+        TextInputLayout perDayLayout = new TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle);
+        perDayLayout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
+        perDayLayout.setHint("Max Direct SMS Segments per Day (0 = unlimited)");
+        TextInputEditText perDayEdit = new TextInputEditText(perDayLayout.getContext());
+        perDayEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        perDayEdit.setText(String.valueOf(config.getSmsMaxPerDay()));
+        perDayEdit.setTextColor(getResources().getColor(R.color.on_surface, getTheme()));
+        perDayLayout.addView(perDayEdit);
+        layout.addView(perDayLayout);
+
+        layout.addView(createSpacer(padding / 2));
+
+        TextView tvUsage = new TextView(this);
+        tvUsage.setText("Today's direct SMS segments used: " + SmsSafetyGuard.getDailySegmentsUsed(this));
+        tvUsage.setTextColor(getResources().getColor(R.color.on_surface_dim, getTheme()));
+        tvUsage.setTextSize(13f);
+        tvUsage.setPadding(0, 0, 0, padding / 3);
+        layout.addView(tvUsage);
+
+        MaterialButton btnResetCounter = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        btnResetCounter.setText("Reset Today's SMS Counter");
+        btnResetCounter.setOnClickListener(v -> {
+            SmsSafetyGuard.resetUsageCounters(this);
+            tvUsage.setText("Today's direct SMS segments used: 0");
+            refreshSummary();
+            Toast.makeText(this, "SMS usage counters reset", Toast.LENGTH_SHORT).show();
+        });
+        layout.addView(btnResetCounter);
+
+        androidx.core.widget.NestedScrollView scrollView = new androidx.core.widget.NestedScrollView(this);
+        scrollView.addView(layout);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Loop Protection & SMS Limits")
+                .setView(scrollView)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    config.setLoopProtectionEnabled(switchLoop.isChecked());
+                    config.setSmsPauseOnFailure(switchPause.isChecked());
+                    try {
+                        String minStr = perMinEdit.getText() != null ? perMinEdit.getText().toString().trim() : "";
+                        config.setSmsMaxPerMinute(minStr.isEmpty() ? 0 : Integer.parseInt(minStr));
+                    } catch (NumberFormatException ignored) {
+                    }
+                    try {
+                        String dayStr = perDayEdit.getText() != null ? perDayEdit.getText().toString().trim() : "";
+                        config.setSmsMaxPerDay(dayStr.isEmpty() ? 0 : Integer.parseInt(dayStr));
+                    } catch (NumberFormatException ignored) {
+                    }
+                    refreshSummary();
+                    Toast.makeText(this, "Safety settings saved", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void warnIfTargetSourceOverlap() {
+        List<String> overlaps = SmsSafetyGuard.findTargetSourceOverlaps(
+                SmsForwarder.parseTargetNumbers(config.getTargetNumber()),
+                config.getSourceNumbers()
+        );
+        if (!overlaps.isEmpty()) {
+            Toast.makeText(this,
+                    "Note: " + String.join(", ", overlaps)
+                            + " is in both target and source filters. Loop Protection will block messages from your target number.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showSmsConfigDialog() {
@@ -501,6 +632,7 @@ public class MainActivity extends AppCompatActivity {
                     config.setTargetNumber(target);
                     config.setSmsMethod(chosenMethod);
                     refreshSummary();
+                    warnIfTargetSourceOverlap();
 
                     if (!ConfigManager.METHOD_APP.equals(chosenMethod)
                             && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
@@ -780,8 +912,10 @@ public class MainActivity extends AppCompatActivity {
                 showSmsConfigDialog();
                 return;
             }
-            SmsForwarder.testSms(this, config, (success, msg) ->
-                    Toast.makeText(this, "[SMS] " + msg, Toast.LENGTH_LONG).show());
+            SmsForwarder.testSms(this, config, (success, msg) -> {
+                refreshSummary();
+                Toast.makeText(this, "[SMS] " + msg, Toast.LENGTH_LONG).show();
+            });
         }
 
         if (ConfigManager.MODE_NTFY.equals(mode) || ConfigManager.MODE_ALL.equals(mode)) {
@@ -993,6 +1127,38 @@ public class MainActivity extends AppCompatActivity {
         String negSources = config.getNegativeSourceNumbersRaw();
         tvNegativeSourceNumbers.setText(negSources.isEmpty() ? "No exclusions" : negSources);
 
+        // Safety & Limits summary
+        if (tvSafetySummary != null) {
+            String loopLabel = config.isLoopProtectionEnabled() ? "Loop guard ON" : "Loop guard OFF";
+            int perMin = config.getSmsMaxPerMinute();
+            int perDay = config.getSmsMaxPerDay();
+            int dailyUsed = SmsSafetyGuard.getDailySegmentsUsed(this);
+            String minLabel = perMin > 0 ? (perMin + "/min") : "unlimited/min";
+            String dayLabel = perDay > 0 ? (dailyUsed + "/" + perDay + " today") : "no daily cap";
+            String summary = loopLabel + " • " + minLabel + " • " + dayLabel;
+            if (!config.isSmsPauseOnFailure()) {
+                summary += " • Auto-pause OFF";
+            }
+            tvSafetySummary.setText(summary);
+        }
+
+        // Direct SMS Paused banner
+        if (smsPausedCard != null && tvSmsPausedReason != null) {
+            boolean showPaused = config.isSmsDestinationEnabled()
+                    && config.isSmsPauseOnFailure()
+                    && SmsSafetyGuard.isSmsPaused(this);
+            if (showPaused) {
+                String reason = SmsSafetyGuard.getSmsPausedReason(this);
+                String text = (reason != null && !reason.isEmpty()
+                        ? reason + "\n\n" : "")
+                        + "Direct SMS was paused so your Messages app won't build up 'Not sent' SMSes and auto-retry them later. Check your Messages app and delete any 'Not sent' message before resuming.";
+                tvSmsPausedReason.setText(text);
+                smsPausedCard.setVisibility(View.VISIBLE);
+            } else {
+                smsPausedCard.setVisibility(View.GONE);
+            }
+        }
+
         updateStatusUI();
     }
 
@@ -1036,11 +1202,22 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 tvSender.setText(sender);
             }
-            tvMessage.setText(entry.optString("message", ""));
+            String msgText = entry.optString("message", "");
+            String detail = entry.optString("detail", "");
+            if (!detail.isEmpty()) {
+                tvMessage.setText(detail + "\n" + msgText);
+            } else {
+                tvMessage.setText(msgText);
+            }
 
-            boolean isSent = "sent".equals(entry.optString("status"));
-            statusDot.setBackgroundResource(isSent
-                    ? R.drawable.dot_green : R.drawable.dot_red);
+            String status = entry.optString("status", "");
+            if ("sent".equals(status)) {
+                statusDot.setBackgroundResource(R.drawable.dot_green);
+            } else if ("blocked".equals(status)) {
+                statusDot.setBackgroundResource(R.drawable.dot_amber);
+            } else {
+                statusDot.setBackgroundResource(R.drawable.dot_red);
+            }
 
             logContainer.addView(logItem);
         }

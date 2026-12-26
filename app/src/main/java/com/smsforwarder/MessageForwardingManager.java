@@ -77,6 +77,32 @@ public final class MessageForwardingManager {
             return false;
         }
 
+        if (config.isLoopProtectionEnabled()) {
+            if (config.isSmsDestinationEnabled()
+                    && SmsSafetyGuard.isTargetNumberSender(
+                            safeSender, SmsForwarder.parseTargetNumbers(config.getTargetNumber()))) {
+                Log.w(TAG, "Loop Guard blocked message from forwarding target number: " + safeSender);
+                new ForwardLog(appContext).addEntry(
+                        senderWithSource, normalizedBody, "blocked", "Loop Guard",
+                        "Sender matches forwarding target number");
+                return false;
+            }
+            if (SmsSafetyGuard.isAlreadyForwardedMessage(normalizedBody)) {
+                Log.w(TAG, "Loop Guard blocked already-forwarded message from " + senderWithSource);
+                new ForwardLog(appContext).addEntry(
+                        senderWithSource, normalizedBody, "blocked", "Loop Guard",
+                        "Already forwarded message marker detected");
+                return false;
+            }
+            if (SmsSafetyGuard.isRecentOutboundEcho(appContext, normalizedBody, now)) {
+                Log.w(TAG, "Loop Guard blocked recent outbound echo from " + senderWithSource);
+                new ForwardLog(appContext).addEntry(
+                        senderWithSource, normalizedBody, "blocked", "Loop Guard",
+                        "Matches recently forwarded SMS echo");
+                return false;
+            }
+        }
+
         Log.i(TAG, "Forwarding message from " + senderWithSource + ": " + normalizedBody);
         EXECUTOR.execute(() -> dispatchForwarding(appContext, config, senderWithSource, normalizedBody));
         return true;
@@ -125,7 +151,10 @@ public final class MessageForwardingManager {
             anyAttempted = true;
             SmsForwarder.ForwardResult result =
                     SmsForwarder.forwardSmsWithResult(context, config, sender, body);
-            log.addEntry(sender, body, result.success, result.channel);
+            log.addEntry(sender, body, result.status, result.channel, result.errorDetail);
+            if (!result.success && !result.notificationAlreadyPosted) {
+                notifyForwardingFailure(context, result.channel, sender, body);
+            }
         }
 
         if (config.isNtfyDestinationEnabled()) {

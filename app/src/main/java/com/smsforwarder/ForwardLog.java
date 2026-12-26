@@ -47,19 +47,35 @@ public class ForwardLog {
      * Add a log entry with channel indicator (e.g. SMS, Telegram, Webhook).
      */
     public void addEntry(final String sender, final String messageSnippet, final boolean success, final String channel) {
+        addEntry(sender, messageSnippet, success ? "sent" : "failed", channel, null);
+    }
+
+    /**
+     * Add a log entry with explicit status ("sent", "failed", or "blocked") and optional detail.
+     */
+    public void addEntry(final String sender, final String messageSnippet,
+                         final String status, final String channel, final String detail) {
         LOG_EXECUTOR.execute(() -> {
             synchronized (FILE_LOCK) {
                 List<JSONObject> entries = readEntries();
 
                 try {
+                    String safeSender = (sender != null && !sender.trim().isEmpty()) ? sender : "Unknown";
+                    String safeBody = messageSnippet != null ? messageSnippet : "";
+                    String normalizedStatus = (status != null && !status.trim().isEmpty())
+                            ? status.trim().toLowerCase(Locale.US) : "failed";
+
                     JSONObject entry = new JSONObject();
                     entry.put("timestamp", DATE_FMT.format(new Date()));
-                    entry.put("sender", sender);
-                    entry.put("message", messageSnippet.length() > 80
-                            ? messageSnippet.substring(0, 80) + "…" : messageSnippet);
-                    entry.put("status", success ? "sent" : "failed");
+                    entry.put("sender", safeSender);
+                    entry.put("message", safeBody.length() > 80
+                            ? safeBody.substring(0, 80) + "…" : safeBody);
+                    entry.put("status", normalizedStatus);
                     if (channel != null && !channel.isEmpty()) {
                         entry.put("channel", channel);
+                    }
+                    if (detail != null && !detail.trim().isEmpty()) {
+                        entry.put("detail", detail.trim());
                     }
 
                     entries.add(0, entry); // newest first
